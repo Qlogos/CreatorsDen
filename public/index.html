@@ -2,12 +2,60 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CreatorsDen</title>
+<title>CreatorsDen Chat</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#f7f7f3; color:#212d29; font:17px/1.5 system-ui,sans-serif }
+main { max-width:44rem; margin:7vh auto; padding:1.4rem }
+h1 { letter-spacing:-.045em }
+article { background:white; padding:1rem; margin:1rem 0; border-radius:.7rem; overflow-wrap:anywhere }
+article p { white-space:pre-wrap; margin:.35rem 0 }
+label, textarea { display:block; width:100% }
+textarea,button { font:inherit; padding:.65rem; border-radius:.4rem }
+textarea { margin:.4rem 0; resize:vertical }
+button { background:#174b3e; color:white; border:0; padding:.65rem 1.2rem; cursor:pointer }
+button:disabled { opacity:.55 }
+</style>
 <main>
-  <h1>CreatorsDen</h1>
-  <p>The chat prototype currently runs on your computer.</p>
-  <p>From the CreatorsDen repository, run <code>node local-chat/server.mjs</code>,
-    then open <a href="http://127.0.0.1:8765/">Local Chat</a> to sign in.</p>
-  <a href="https://github.com/Qlogos/CreatorsDen">Get the prototype on GitHub</a>
+<h1>CreatorsDen Chat</h1>
+<section id="log" role="log" aria-label="Conversation"></section>
+<form><label for="message">Message the assistant</label>
+<textarea id="message" maxlength="4000" rows="3" required></textarea>
+<button>Send</button></form><p id="status" role="status"></p>
 </main>
+<script type="module">
+const form = document.querySelector('form'), input = document.querySelector('textarea');
+const button = document.querySelector('button'), status = document.querySelector('#status');
+const history = [];
+function show(name, value) {
+  const entry = document.createElement('article'), heading = document.createElement('strong');
+  const text = document.createElement('p');
+  heading.textContent = name;
+  text.textContent = value;
+  entry.append(heading,text);
+  document.querySelector('#log').append(entry);
+  return entry;
+}
+form.onsubmit = async event => {
+  event.preventDefault();
+  const message = input.value.trim();
+  if (!message || button.disabled) return;
+  button.disabled = input.disabled = true;
+  const turn = {role:'user',content:message};
+  const pending = show('You',message);
+  status.textContent = 'Waiting for reply…';
+  try {
+    const response = await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({messages:[...history.slice(-8),turn]})});
+    if (!response.headers.get('Content-Type')?.includes('application/json')) throw Error('The chat backend is unavailable.');
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || 'Chat request failed.');
+    show('Assistant',data.answer);
+    history.push(turn,{role:'assistant',content:data.answer.slice(0,4000)});
+    input.value = '';
+    status.textContent = '';
+  } catch (error) { pending.remove(); status.textContent = error.message; }
+  finally { input.disabled = button.disabled = false; input.focus(); }
+};
+</script>
 </html>
