@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Local Chat</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#192531;font:17px/1.5 system-ui,sans-serif}
+main{max-width:44rem;margin:8vh auto;padding:1.5rem}h1{font-size:2rem;letter-spacing:-.04em}
+button,input,select{font:inherit;padding:.6rem .9rem;border:1px solid #aab3bc;border-radius:8px}
+button{background:#203b50;color:white;cursor:pointer}button:disabled{opacity:.55}
+#composer{display:flex;gap:.5rem;margin-top:1rem}input{flex:1;min-width:0}
+article{background:white;padding:.75rem 1rem;border-radius:8px;margin:.65rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#status{color:#5e4152}select{max-width:100%;margin-bottom:.5rem}
+</style>
+<main>
+  <h1>Local Chat</h1>
+  <section id="login" hidden>
+    <p>Connect your ChatGPT account to use your plan for this conversation.</p>
+    <form id="signin" action="/signin" method="post">
+      <select id="accounts" aria-label="ChatGPT account" hidden></select>
+      <button>Continue with ChatGPT</button>
+    </form>
+  </section>
+  <section id="chat" hidden>
+    <form action="/signout" method="post"><span id="user"></span> · <button>Sign out</button></form>
+    <div id="messages" role="log" aria-label="Conversation"></div>
+    <form id="composer"><input id="message" aria-label="Message" placeholder="Message the agent" maxlength="8000" required><button>Send</button></form>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+<script type="module">
+const el = id => document.getElementById(id);
+const status = el('status');
+function showMessage(role, text) {
+  const item = document.createElement('article');
+  const name = document.createElement('strong');
+  name.textContent = role === 'user' ? 'You' : 'Agent';
+  item.append(name, document.createElement('br'), document.createTextNode(text));
+  el('messages').append(item);
+  return item;
+}
+try {
+  const state = await (await fetch('/state')).json();
+  if (!state.accounts) throw Error(state.error || 'Reload to start a session.');
+  status.textContent = state.error || '';
+  el('chat').hidden = !state.user;
+  el('login').hidden = Boolean(state.user);
+  el('user').textContent = state.user || '';
+  for (const m of state.history || []) showMessage(m.role,m.content);
+  const list = el('accounts');
+  for (const a of state.accounts) list.add(new Option(a.label+' · '+a.id.slice(-5), a.id));
+  list.add(new Option('Add a ChatGPT account',''));
+  list.hidden = !state.accounts.length;
+  el('signin').onsubmit = () => { el('signin').action = '/signin?account='+encodeURIComponent(list.value); };
+} catch (e) { status.textContent = e.message; }
+el('composer').onsubmit = async event => {
+  event.preventDefault();
+  const input = el('message'), button = event.target.querySelector('button');
+  const message = input.value.trim();
+  if (!message || button.disabled) return;
+  button.disabled = true;
+  input.disabled = true;
+  const pending = showMessage('user',message);
+  status.textContent = 'Waiting for reply…';
+  try {
+    const r = await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})});
+    const data = await r.json();
+    if (!r.ok) throw Error(data.error || 'Request failed.');
+    showMessage('assistant',data.answer);
+    status.textContent = '';
+    input.value = '';
+  } catch (e) { pending.remove(); status.textContent = e.message; }
+  finally { button.disabled = input.disabled = false; input.focus(); }
+};
+</script>
+</html>
