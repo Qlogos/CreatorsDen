@@ -1,3 +1,5 @@
+import { buildWorld } from './world-build.mjs';
+
 const json = (body, status = 200) => Response.json(body, {
   status, headers: { 'Cache-Control': 'no-store' }
 });
@@ -5,6 +7,7 @@ const json = (body, status = 200) => Response.json(body, {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/build') return buildWorld(request, env);
     if (url.pathname !== '/api/chat') return json({error:'Unknown route.'}, 404);
     if (request.method !== 'POST') return json({error:'Use POST.'}, 405);
     if (request.headers.get('Origin') !== url.origin) return json({error:'Open the chat page first.'}, 403);
